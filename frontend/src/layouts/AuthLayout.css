@@ -111,6 +111,12 @@
   max-width: 540px;
 }
 
+.st-auth-layout--dark-pro {
+  padding: 0;
+  background-color: #090e23;
+  display: block;
+}
+
 @media (max-width: 479px) {
   .st-auth-layout {
     padding: var(--space-4) var(--space-3);

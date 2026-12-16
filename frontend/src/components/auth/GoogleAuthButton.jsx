@@ -1,8 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { getGoogleAuthStartUrl } from '../../services/authService.js';
 import './GoogleAuthButton.css';
-
-const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
-const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
 
 function GoogleBrandMark() {
   return (
@@ -33,14 +31,8 @@ function GoogleBrandMark() {
   );
 }
 
-function GoogleAuthButton({
-  mode = 'login',
-  disabled = false,
-  onCredential,
-  onUnavailable,
-}) {
-  const gisContainerRef = useRef(null);
-  const [gisFailed, setGisFailed] = useState(false);
+function GoogleAuthButton({ mode = 'login', disabled = false, onRedirectStart }) {
+  const [isRedirecting, setIsRedirecting] = useState(false);
 
   const buttonLabel =
     mode === 'register'
@@ -49,105 +41,33 @@ function GoogleAuthButton({
         ? 'Link Google Account'
         : 'Continue with Google';
 
-  useEffect(() => {
-    if (!GOOGLE_CLIENT_ID || !gisContainerRef.current) {
-      return undefined;
+  const handleClick = () => {
+    if (disabled || isRedirecting) {
+      return;
     }
-
-    let cancelled = false;
-
-    const renderGisButton = () => {
-      if (
-        cancelled ||
-        !gisContainerRef.current ||
-        !window.google?.accounts?.id
-      ) {
-        return;
-      }
-
-      window.google.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
-        callback: (response) => {
-          if (response?.credential && onCredential) {
-            onCredential(response.credential);
-          }
-        },
-      });
-
-      gisContainerRef.current.innerHTML = '';
-      window.google.accounts.id.renderButton(gisContainerRef.current, {
-        type: 'standard',
-        theme: 'outline',
-        size: 'large',
-        text: mode === 'register' ? 'signup_with' : 'continue_with',
-        shape: 'rectangular',
-        logo_alignment: 'left',
-        width: 360,
-      });
-    };
-
-    if (window.google?.accounts?.id) {
-      renderGisButton();
-      return () => {
-        cancelled = true;
-      };
+    setIsRedirecting(true);
+    if (onRedirectStart) {
+      onRedirectStart();
     }
-
-    let script = document.querySelector(`script[src="${GIS_SCRIPT_SRC}"]`);
-    if (!script) {
-      script = document.createElement('script');
-      script.src = GIS_SCRIPT_SRC;
-      script.async = true;
-      script.defer = true;
-      document.head.appendChild(script);
-    }
-
-    const handleLoad = () => renderGisButton();
-    const handleError = () => {
-      if (!cancelled) setGisFailed(true);
-    };
-
-    script.addEventListener('load', handleLoad);
-    script.addEventListener('error', handleError);
-
-    return () => {
-      cancelled = true;
-      script.removeEventListener('load', handleLoad);
-      script.removeEventListener('error', handleError);
-    };
-  }, [mode, onCredential]);
-
-  const handleFallbackClick = () => {
-    if (onUnavailable) {
-      onUnavailable(
-        'Google Identity Services (VITE_GOOGLE_CLIENT_ID) and the Express /api/auth/google endpoint are not configured yet. No Google sign-in or session was created.',
-      );
-    }
+    window.location.assign(getGoogleAuthStartUrl(mode));
   };
 
   return (
     <div className="st-google-auth">
-      {GOOGLE_CLIENT_ID && !gisFailed ? (
-        <div
-          ref={gisContainerRef}
-          className="st-google-auth__gis-slot"
-          aria-label={buttonLabel}
-        />
-      ) : (
-        <button
-          type="button"
-          className="st-google-auth__btn"
-          onClick={handleFallbackClick}
-          disabled={disabled}
-        >
-          <GoogleBrandMark />
-          <span>{buttonLabel}</span>
-        </button>
-      )}
+      <button
+        type="button"
+        className="st-google-auth__btn"
+        onClick={handleClick}
+        disabled={disabled || isRedirecting}
+      >
+        <GoogleBrandMark />
+        <span>{isRedirecting ? 'Redirecting to Google...' : buttonLabel}</span>
+      </button>
 
       <p className="st-google-auth__scope-note">
         Identity only via Google OpenID Connect (<code>openid</code>,{' '}
-        <code>email</code>, <code>profile</code>). No Gmail inbox access.
+        <code>email</code>, <code>profile</code>). No Gmail or Calendar access
+        during sign-in.
       </p>
     </div>
   );

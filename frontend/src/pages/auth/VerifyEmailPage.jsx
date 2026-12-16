@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import AuthAlert from '../../components/auth/AuthAlert.jsx';
 import FormField from '../../components/auth/FormField.jsx';
 import Button from '../../components/Button.jsx';
 import Icon from '../../components/Icon.jsx';
+import { useAuth } from '../../hooks/useAuth.js';
 import {
   resendVerification,
   verifyEmail,
@@ -16,8 +17,18 @@ const RESEND_COOLDOWN_SECONDS = 60;
 function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
   const location = useLocation();
-  const token = (searchParams.get('token') || '').trim();
+  const navigate = useNavigate();
+  const { confirmSession } = useAuth();
+  const [token] = useState(() => (searchParams.get('token') || '').trim());
   const initialEmail = location.state?.email || '';
+  const justRegistered = Boolean(location.state?.justRegistered);
+  const emailDeliveryConfigured = location.state?.emailDeliveryConfigured;
+
+  useEffect(() => {
+    if (searchParams.has('token')) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, [searchParams]);
 
   const [tokenState, setTokenState] = useState(token ? 'verifying' : 'idle');
   const [tokenFeedback, setTokenFeedback] = useState(null);
@@ -32,16 +43,32 @@ function VerifyEmailPage() {
 
     let ignore = false;
 
-    verifyEmail({ token }).then((result) => {
+    verifyEmail({ token }).then(async (result) => {
       if (ignore) return;
 
       if (result.ok) {
-        setTokenState('verified');
+        const confirmed = await confirmSession();
+        if (ignore) return;
+
+        if (confirmed.ok) {
+          setTokenState('verified');
+          setTokenFeedback({
+            variant: 'green',
+            title: 'Email Verified & Account Activated',
+            message:
+              'Your email address has been verified and your private Solo Workspace is ready. Redirecting to Solo Workspace...',
+          });
+          navigate('/tasks', { replace: true });
+          return;
+        }
+
+        setTokenState('error');
         setTokenFeedback({
-          variant: 'green',
-          title: 'Email Verified',
+          variant: 'amber',
+          title: 'Session Confirmation Needed',
           message:
-            'Your email address has been verified and your private Solo Workspace is ready.',
+            confirmed.message ||
+            'Your email is verified, but session confirmation via /api/auth/me failed. Please sign in to continue.',
         });
         return;
       }
@@ -52,18 +79,20 @@ function VerifyEmailPage() {
           variant: 'blue',
           title: 'Backend Verification Not Connected',
           message:
-            'Verification token detected, but the Express /api/auth/verify-email endpoint is not connected yet. No account was verified.',
+            'Verification token detected, but the authentication backend is not connected yet. No account was verified.',
         });
         return;
       }
 
       setTokenState('error');
       setTokenFeedback({
-        variant: result.status === 429 ? 'amber' : 'red',
+        variant: result.status === 429 || result.status === 409 ? 'amber' : 'red',
         title:
           result.status === 429
             ? 'Rate Limit Reached'
-            : 'Verification Link Invalid or Expired',
+            : result.status === 409
+              ? 'Active Session Detected'
+              : 'Verification Link Invalid or Expired',
         message:
           result.message ||
           'Verification links are single-use and time-limited. Request a new verification email below.',
@@ -73,7 +102,7 @@ function VerifyEmailPage() {
     return () => {
       ignore = true;
     };
-  }, [token]);
+  }, [confirmSession, navigate, token]);
 
   useEffect(() => {
     if (cooldownSeconds <= 0) return undefined;
@@ -160,13 +189,33 @@ function VerifyEmailPage() {
 
       {tokenState === 'verified' ? (
         <div className="st-auth-page__actions">
-          <Link to="/onboarding" className="st-auth-page__action-link">
-            Continue to Onboarding
+          <Link to="/tasks" className="st-auth-page__action-link">
+            Continue to Solo Workspace
           </Link>
           <Link to="/login">Go to Sign In</Link>
         </div>
       ) : (
         <>
+          {!token && justRegistered && emailDeliveryConfigured !== false ? (
+            <AuthAlert
+              variant="green"
+              title="Account Created — Verify Your Email"
+            >
+              Your SmartTask account has been created and is pending email
+              verification. Open the single-use verification link sent to{' '}
+              {initialEmail || 'your email address'} to activate your account
+              and Solo Workspace.
+            </AuthAlert>
+          ) : null}
+
+          {emailDeliveryConfigured === false ? (
+            <AuthAlert variant="blue" title="Email Delivery Not Configured">
+              Your account was created and the verification email was encrypted
+              and queued in <code>email_outbox</code>, but email delivery is not
+              configured in this environment yet.
+            </AuthAlert>
+          ) : null}
+
           <div className="st-auth-page__box">
             <div className="st-auth-page__box-title">
               <Icon name="mail" size={16} />

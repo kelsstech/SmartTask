@@ -85,6 +85,12 @@
   color: var(--color-status-blue-text);
 }
 
+.st-my-tasks__feedback--red {
+  background-color: var(--color-status-red-bg);
+  border-color: var(--color-status-red-border);
+  color: var(--color-status-red-text);
+}
+
 .st-my-tasks__feedback-main {
   display: flex;
   align-items: flex-start;

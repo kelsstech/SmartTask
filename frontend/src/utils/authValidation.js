@@ -8,8 +8,47 @@
 
 export const PASSWORD_MIN_LENGTH = 15;
 export const PASSWORD_MAX_LENGTH = 128;
+export const USERNAME_MIN_LENGTH = 3;
+export const USERNAME_MAX_LENGTH = 30;
+export const USERNAME_PATTERN = /^[a-z][a-z0-9_]{2,29}$/;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function normalizeUsername(value) {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
+export function validateUsername(value) {
+  const normalized = normalizeUsername(value);
+  if (!normalized) {
+    return 'Username is required.';
+  }
+  if (normalized.length < USERNAME_MIN_LENGTH || normalized.length > USERNAME_MAX_LENGTH) {
+    return `Username must be between ${USERNAME_MIN_LENGTH} and ${USERNAME_MAX_LENGTH} characters.`;
+  }
+  if (!USERNAME_PATTERN.test(normalized)) {
+    return 'Username must start with a lowercase letter and use only letters, numbers, or underscores.';
+  }
+  return '';
+}
+
+export function validateLoginIdentifier(value) {
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  if (!trimmed) {
+    return 'Email address or username is required.';
+  }
+  if (trimmed.includes('@')) {
+    if (!EMAIL_PATTERN.test(trimmed)) {
+      return 'Enter a valid email address or username.';
+    }
+    return '';
+  }
+  const normalized = trimmed.toLowerCase();
+  if (!USERNAME_PATTERN.test(normalized)) {
+    return 'Enter a valid email address or username.';
+  }
+  return '';
+}
 
 export function validateEmail(value) {
   const trimmed = value.trim();

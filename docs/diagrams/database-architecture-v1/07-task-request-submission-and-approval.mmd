@@ -4,49 +4,89 @@ sequenceDiagram
     participant API as Express Request Controller
     participant DB as MySQL Transaction
 
-    Requester->>API: POST /api/task-requests (request_type, scope_type, team_id, project_id?, task_id?, payload_json, reason)
+    Requester->>API: POST /api/task-requests (request_type, scope_type, team_id, project_id?, task_id?, payload_json, requester_reason)
+    API->>API: Authenticate Requester session/token (401 if unauthenticated)
     API->>DB: BEGIN TRANSACTION
-    DB->>DB: Verify active membership & type rule (task_creation => task_id NULL; deadline_priority_change|task_deletion|task_reassignment => task_id NOT NULL)
-    DB->>DB: INSERT task_requests (request_type, scope_type, team_id, project_id, task_id, resulting_task_id=NULL, requester_id=Requester.id, status='pending', payload_json)
-    DB->>DB: INSERT task_audit_logs (task_id=req.task_id, task_request_id=NEW.id, actor_user_id=Requester.id, action_type='request_submitted')
-    DB->>DB: INSERT notifications (to eligible approvers)
-    DB-->>API: COMMIT
-    API-->>Requester: 201 Created
+    DB->>DB: Validate active membership, task/scope resource access, active team/project status, trimmed requester_reason 1..1000 chars, and type rule (task_creation => task_id NULL vs existing-task => task_id NOT NULL)
+    alt task_id IS NOT NULL (deadline_priority_change | task_deletion | task_reassignment)
+        DB->>DB: SELECT id, is_archived FROM tasks WHERE id=task_id FOR UPDATE (verify is_archived=0)
+        DB->>DB: SELECT id FROM task_requests WHERE task_id=task_id AND request_type=request_type AND status='pending' FOR UPDATE
+        Note right of DB: Uses idx_task_requests_task_type_status; task_creation (task_id NULL) is exempt from same-task duplicate guard
+    end
+    alt Duplicate pending request exists
+        DB-->>API: ROLLBACK
+        API-->>Requester: 409 Conflict (PENDING_REQUEST_EXISTS)
+    else Accepted for submission (rejected/cancelled resubmission always inserts a new row)
+        DB->>DB: INSERT task_requests (request_type, scope_type, team_id, project_id, task_id, resulting_task_id=NULL, requester_id=Requester.id, status='pending', payload_json, requester_reason)
+        DB->>DB: INSERT task_audit_logs (task_id=req.task_id, task_request_id=NEW.id, actor_user_id=Requester.id, action_type='request_submitted', before_json=NULL, after_json)
+        DB->>DB: INSERT notifications (idempotency_key per recipient)
+        DB-->>API: COMMIT
+        API-->>Requester: 201 Created
+    end
 
     Approver->>API: POST /api/task-requests/:id/decide (decision='approved'|'rejected', target_assignee_id?, notes)
+    API->>API: Authenticate Approver session/token (401 if unauthenticated)
     API->>DB: BEGIN TRANSACTION
-    DB->>DB: SELECT * FROM task_requests WHERE id=? FOR UPDATE
-    DB->>DB: Verify Approver authority (Team Leader, active Co-Leader delegation episode, or active Project Leader via project_memberships; Team Leader required for reassignment authority)
-    DB->>DB: INSERT approval_decisions (task_request_id=req.id, decided_by=Approver.id, authority_source, decision, decision_notes)
-    alt decision == 'rejected'
-        DB->>DB: UPDATE task_requests SET status='rejected', resolved_at=NOW() WHERE id=req.id
-        DB->>DB: INSERT task_audit_logs (task_id=req.task_id, task_request_id=req.id, actor_user_id=Approver.id, action_type='request_rejected')
-        DB->>DB: INSERT notifications (recipient_user_id=req.requester_id, notification_type='request_rejected', entity_type='task_request', entity_id=req.id)
-        DB-->>API: COMMIT
-        API-->>Approver: 200 OK
-    else decision == 'approved' and request_type == 'task_creation'
-        DB->>DB: Select assignee: req.requester_id if active in target scope; else Team Leader-supplied eligible target_assignee_id (409 if ineligible)
-        DB->>DB: INSERT tasks (scope_type=req.scope_type, team_id=req.team_id, project_id=req.project_id, ..., created_by=Approver.id, source_request_id=req.id)
-        DB->>DB: INSERT task_assignments (task_id=NEW.id, task_scope_type=req.scope_type, assignee_user_id=chosenAssigneeId, assigned_by=Approver.id, is_current=1, assignment_reason='approved_request_creation')
-        DB->>DB: UPDATE task_requests SET status='approved', resulting_task_id=NEW.id, resolved_at=NOW() WHERE id=req.id
-        DB->>DB: INSERT task_audit_logs (task_id=NEW.id, task_request_id=req.id, actor_user_id=Approver.id, action_type='created_from_request')
-        DB->>DB: INSERT notifications (to requester_id & chosenAssigneeId)
-        DB-->>API: COMMIT
-        API-->>Approver: 200 OK
-    else decision == 'approved' and request_type == 'task_reassignment'
-        DB->>DB: SELECT * FROM tasks WHERE id=req.task_id FOR UPDATE
-        DB->>DB: Verify target assignee in payload is active in target scope
-        DB->>DB: UPDATE task_assignments SET is_current=0, unassigned_at=NOW(), unassigned_by=Approver.id WHERE task_id=req.task_id AND is_current=1
-        DB->>DB: INSERT task_assignments (task_id=req.task_id, task_scope_type=req.scope_type, assignee_user_id=newAssigneeId, assigned_by=Approver.id, is_current=1, assignment_reason='approved_reassignment_request')
-        DB->>DB: UPDATE task_requests SET status='approved', resolved_at=NOW() WHERE id=req.id
-        DB->>DB: INSERT task_audit_logs (task_id=req.task_id, task_request_id=req.id, actor_user_id=Approver.id, action_type='reassignment_approved')
-        DB-->>API: COMMIT
-        API-->>Approver: 200 OK
-    else decision == 'approved' and request_type in ('deadline_priority_change', 'task_deletion')
-        DB->>DB: SELECT * FROM tasks WHERE id=req.task_id FOR UPDATE
-        DB->>DB: Apply approved deadline/priority update OR archive/delete state on tasks
-        DB->>DB: UPDATE task_requests SET status='approved', resolved_at=NOW() WHERE id=req.id
-        DB->>DB: INSERT task_audit_logs (task_id=req.task_id, task_request_id=req.id, actor_user_id=Approver.id, action_type='request_approved_applied')
-        DB-->>API: COMMIT
-        API-->>Approver: 200 OK
+    DB->>DB: SELECT * FROM task_requests WHERE id=? FOR UPDATE (404 if missing)
+    DB->>DB: Verify Approver task/scope resource access, active team_memberships (and active project_memberships if project/Project Leader), active team/project status, and authority_source (Team Leader, active Co-Leader delegation matching category, or active Project Leader)
+    Note over Approver,DB: Active workload_redistribution delegation allows Co-Leader to approve/reject task_reassignment requests - direct reassignment stays Team Leader only
+    alt Missing task/scope access, inactive membership/scope, or unauthorized authority_source
+        DB-->>API: ROLLBACK
+        API-->>Approver: 403 / 409 Error (decision blocked before proceeding)
+    else req.status <> 'pending'
+        DB-->>API: ROLLBACK
+        API-->>Approver: 409 Conflict (already decided/cancelled - never create another approval_decisions row)
+    else req.status == 'pending'
+        DB->>DB: INSERT approval_decisions (task_request_id=req.id, decided_by=Approver.id, authority_source, decision, decision_notes)
+        alt decision == 'rejected'
+            DB->>DB: UPDATE task_requests SET status='rejected', resolved_at=NOW() WHERE id=req.id
+            DB->>DB: INSERT task_audit_logs (task_id=req.task_id, task_request_id=req.id, actor_user_id=Approver.id, action_type='request_rejected', before_json, after_json)
+            DB->>DB: INSERT notifications (recipient_user_id=req.requester_id, idempotency_key, notification_type='request_rejected', entity_type='task_request', entity_id=req.id)
+            DB-->>API: COMMIT
+            API-->>Approver: 200 OK
+        else decision == 'approved' and request_type == 'task_creation'
+            DB->>DB: Select assignee: req.requester_id if active in target scope; else Team Leader-supplied eligible target_assignee_id (409 if ineligible)
+            DB->>DB: INSERT tasks (scope_type=req.scope_type, team_id=req.team_id, project_id=req.project_id, ..., created_by=Approver.id, source_request_id=req.id)
+            DB->>DB: INSERT task_assignments (task_id=NEW.id, task_scope_type=req.scope_type, assignee_user_id=chosenAssigneeId, assigned_by=Approver.id, is_current=1, assignment_reason='approved_request_creation')
+            DB->>DB: UPDATE task_requests SET status='approved', resulting_task_id=NEW.id, resolved_at=NOW() WHERE id=req.id
+            DB->>DB: INSERT task_audit_logs (task_id=NEW.id, task_request_id=req.id, actor_user_id=Approver.id, action_type='created_from_request', before_json=NULL, after_json)
+            DB->>DB: INSERT notifications (to requester_id & chosenAssigneeId with idempotency_key)
+            DB-->>API: COMMIT
+            API-->>Approver: 200 OK
+        else decision == 'approved' and request_type == 'task_reassignment'
+            DB->>DB: SELECT * FROM tasks WHERE id=req.task_id FOR UPDATE (verify task/scope access and is_archived=0)
+            DB->>DB: SELECT * FROM task_assignments WHERE task_id=req.task_id AND is_current=1 FOR UPDATE (verify current active assignment)
+            DB->>DB: Verify target assignee in payload is active in target scope
+            alt newAssigneeId == currentAssigneeId
+                Note right of DB: Case A (Request Approval onto Current Assignee) - preserve approval_decisions & request-decision history, set status='approved', skip new assignment, task-reassignment audit event, and notification
+                DB->>DB: UPDATE task_requests SET status='approved', resolved_at=NOW() WHERE id=req.id
+            else newAssigneeId <> currentAssigneeId
+                DB->>DB: UPDATE task_assignments SET is_current=0, unassigned_at=NOW(), unassigned_by=Approver.id WHERE task_id=req.task_id AND is_current=1
+                DB->>DB: INSERT task_assignments (task_id=req.task_id, task_scope_type=req.scope_type, assignee_user_id=newAssigneeId, assigned_by=Approver.id, is_current=1, assignment_reason='approved_reassignment_request')
+                DB->>DB: UPDATE task_requests SET status='approved', resolved_at=NOW() WHERE id=req.id
+                DB->>DB: INSERT task_audit_logs (task_id=req.task_id, task_request_id=req.id, actor_user_id=Approver.id, action_type='reassignment_approved', before_json, after_json)
+                DB->>DB: INSERT notifications (recipient_user_id=newAssigneeId, idempotency_key, notification_type='task_reassigned', entity_type='task', entity_id=req.task_id)
+            end
+            DB-->>API: COMMIT
+            API-->>Approver: 200 OK
+            Note over Approver,DB: Contrast Case B (Direct Team Leader Reassignment in 06-direct-task-creation-and-assignment.mmd) - if target == current assignee after auth/access/membership/Leader checks, return 200 OK pure no-op with zero assignment, audit, or notification rows
+        else decision == 'approved' and request_type == 'deadline_priority_change'
+            DB->>DB: SELECT * FROM tasks WHERE id=req.task_id FOR UPDATE (verify is_archived=0)
+            DB->>DB: Partial UPDATE tasks for supplied due_date and/or priority only (preserve untouched field)
+            DB->>DB: UPDATE task_requests SET status='approved', resolved_at=NOW() WHERE id=req.id
+            DB->>DB: INSERT task_audit_logs (task_id=req.task_id, task_request_id=req.id, actor_user_id=Approver.id, action_type='deadline_priority_approved', before_json, after_json)
+            DB-->>API: COMMIT
+            API-->>Approver: 200 OK
+        else decision == 'approved' and request_type == 'task_deletion'
+            DB->>DB: SELECT * FROM tasks WHERE id=req.task_id FOR UPDATE
+            DB->>DB: UPDATE tasks SET is_archived=1, archived_at=NOW(), archived_by=Approver.id WHERE id=req.task_id
+            Note right of DB: Soft-archive only (never hard-delete) - preserve task history, audit logs, completion records, and requests
+            DB->>DB: SELECT * FROM task_requests WHERE task_id=req.task_id AND id <> req.id AND status='pending' FOR UPDATE
+            DB->>DB: UPDATE those other pending requests SET status='cancelled', resolved_at=NOW() (no approval_decisions created)
+            DB->>DB: INSERT task_audit_logs per cancelled request (task_id=req.task_id, task_request_id=otherReq.id, action_type='request_cancelled_task_archived', before_json, after_json)
+            DB->>DB: UPDATE task_requests SET status='approved', resolved_at=NOW() WHERE id=req.id
+            DB->>DB: INSERT task_audit_logs (task_id=req.task_id, task_request_id=req.id, actor_user_id=Approver.id, action_type='task_deletion_archived', before_json, after_json)
+            DB-->>API: COMMIT
+            API-->>Approver: 200 OK
+        end
     end

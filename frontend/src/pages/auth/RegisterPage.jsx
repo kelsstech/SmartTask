@@ -1,27 +1,25 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import AuthAlert from '../../components/auth/AuthAlert.jsx';
-import AuthDivider from '../../components/auth/AuthDivider.jsx';
 import FormField from '../../components/auth/FormField.jsx';
-import GoogleAuthButton from '../../components/auth/GoogleAuthButton.jsx';
 import PasswordInput from '../../components/auth/PasswordInput.jsx';
 import Button from '../../components/Button.jsx';
 import Icon from '../../components/Icon.jsx';
+import { registerWithEmail } from '../../services/authService.js';
 import {
-  loginWithGoogle,
-  registerWithEmail,
-} from '../../services/authService.js';
-import {
+  normalizeUsername,
   validateEmail,
   validateFullName,
   validateNewPassword,
   validatePasswordConfirmation,
+  validateUsername,
 } from '../../utils/authValidation.js';
 import './AuthPages.css';
 
 function RegisterPage() {
   const navigate = useNavigate();
   const [fullName, setFullName] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -30,8 +28,11 @@ function RegisterPage() {
   const [feedback, setFeedback] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const validateAll = (vals = { fullName, email, password, confirmPassword }) => ({
+  const validateAll = (
+    vals = { fullName, username, email, password, confirmPassword },
+  ) => ({
     fullName: validateFullName(vals.fullName, 'Full name'),
+    username: validateUsername(vals.username),
     email: validateEmail(vals.email),
     password: validateNewPassword(vals.password),
     confirmPassword: validatePasswordConfirmation(
@@ -50,6 +51,7 @@ function RegisterPage() {
     const nextErrors = validateAll();
     setTouched({
       fullName: true,
+      username: true,
       email: true,
       password: true,
       confirmPassword: true,
@@ -59,6 +61,7 @@ function RegisterPage() {
 
     if (
       nextErrors.fullName ||
+      nextErrors.username ||
       nextErrors.email ||
       nextErrors.password ||
       nextErrors.confirmPassword
@@ -67,12 +70,21 @@ function RegisterPage() {
     }
 
     setIsSubmitting(true);
-    const result = await registerWithEmail({ fullName, email, password });
+    const result = await registerWithEmail({
+      fullName,
+      username: normalizeUsername(username),
+      email,
+      password,
+    });
     setIsSubmitting(false);
 
     if (result.ok) {
       navigate('/verify-email', {
-        state: { email: email.trim(), justRegistered: true },
+        state: {
+          email: email.trim(),
+          justRegistered: true,
+          emailDeliveryConfigured: result.data?.emailDeliveryConfigured,
+        },
       });
       return;
     }
@@ -86,53 +98,25 @@ function RegisterPage() {
       return;
     }
 
-    setFeedback({
-      variant: result.status === 429 ? 'amber' : 'red',
-      title:
-        result.status === 429
-          ? 'Too Many Registration Attempts'
-          : 'Registration Could Not Be Completed',
-      message: result.message,
-    });
-  };
-
-  const handleGoogleRegister = async (credential) => {
-    setFeedback(null);
-    setIsSubmitting(true);
-    const result = await loginWithGoogle({ credential });
-    setIsSubmitting(false);
-
-    if (result.ok) {
-      if (result.data?.needsOnboarding) {
-        navigate('/onboarding');
-      } else {
-        navigate('/dashboard');
-      }
-      return;
-    }
-
-    if (result.unavailable) {
-      setFeedback({
-        variant: 'blue',
-        title: 'Backend Not Connected',
-        message: result.message,
-      });
-      return;
-    }
-
-    if (result.code === 'ACCOUNT_LINK_REQUIRED') {
+    if (result.code === 'ALREADY_AUTHENTICATED') {
       setFeedback({
         variant: 'amber',
-        title: 'Existing Account Requires Linking',
+        title: 'Already Signed In',
         message:
-          'An email/password SmartTask account already exists for this email. Sign in with your password first to verify ownership before linking Google.',
+          result.message ||
+          'This browser already has an active session. Sign out before creating another account.',
       });
       return;
     }
 
     setFeedback({
-      variant: 'red',
-      title: 'Google Sign-Up Failed',
+      variant: result.status === 429 || result.status === 409 ? 'amber' : 'red',
+      title:
+        result.code === 'USERNAME_TAKEN'
+          ? 'Username Unavailable'
+          : result.status === 429
+            ? 'Too Many Registration Attempts'
+            : 'Registration Could Not Be Completed',
       message: result.message,
     });
   };
@@ -152,21 +136,6 @@ function RegisterPage() {
           {feedback.message}
         </AuthAlert>
       ) : null}
-
-      <GoogleAuthButton
-        mode="register"
-        disabled={isSubmitting}
-        onCredential={handleGoogleRegister}
-        onUnavailable={(message) =>
-          setFeedback({
-            variant: 'blue',
-            title: 'Google Sign-Up Not Configured',
-            message,
-          })
-        }
-      />
-
-      <AuthDivider label="or register with email" />
 
       <form className="st-auth-form" onSubmit={handleRegister} noValidate>
         <FormField
@@ -205,6 +174,48 @@ function RegisterPage() {
               touched.fullName && errors.fullName
                 ? 'register-name-error'
                 : undefined
+            }
+            disabled={isSubmitting}
+          />
+        </FormField>
+
+        <FormField
+          id="register-username"
+          label="Username"
+          required
+          hint="3-30 characters using lowercase letters, numbers, or underscores (must start with a letter)."
+          error={touched.username ? errors.username : ''}
+        >
+          <input
+            id="register-username"
+            name="username"
+            type="text"
+            autoComplete="username"
+            className={`st-form-field__input ${
+              touched.username && errors.username
+                ? 'st-form-field__input--error'
+                : ''
+            }`}
+            placeholder="alex_rivera"
+            value={username}
+            onChange={(event) => {
+              const val = event.target.value;
+              setUsername(val);
+              if (touched.username) {
+                setErrors((prev) => ({
+                  ...prev,
+                  username: validateUsername(val),
+                }));
+              }
+            }}
+            onBlur={() => handleBlur('username')}
+            aria-invalid={
+              touched.username && errors.username ? 'true' : 'false'
+            }
+            aria-describedby={
+              touched.username && errors.username
+                ? 'register-username-error'
+                : 'register-username-hint'
             }
             disabled={isSubmitting}
           />

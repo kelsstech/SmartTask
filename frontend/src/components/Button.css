@@ -55,6 +55,22 @@
   background-color: var(--color-bg-canvas);
 }
 
+.st-button--danger {
+  background-color: var(--color-status-red-solid);
+  border-color: var(--color-status-red-solid);
+  color: var(--color-text-inverse);
+}
+
+.st-button--danger:hover:not(:disabled) {
+  background-color: var(--color-status-red-text);
+  border-color: var(--color-status-red-text);
+}
+
+.st-button--danger:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
 .st-button:disabled {
   opacity: 0.55;
 }

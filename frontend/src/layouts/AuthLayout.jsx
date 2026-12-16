@@ -1,6 +1,8 @@
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
 import Icon from '../components/Icon.jsx';
+import RouteLoadingFallback from '../components/RouteLoadingFallback.jsx';
+import { useAuth } from '../hooks/useAuth.js';
 import './AuthLayout.css';
 
 const AUTH_ROUTE_TITLES = {
@@ -10,16 +12,29 @@ const AUTH_ROUTE_TITLES = {
   '/forgot-password': 'Forgot Password',
   '/reset-password': 'Reset Password',
   '/onboarding': 'Account Onboarding',
+  '/google-pending-signup': 'Complete Google Sign-Up',
 };
 
 function AuthLayout() {
   const location = useLocation();
+  const { authStatus } = useAuth();
+  const isLoginDarkMode = location.pathname === '/login';
   const isOnboarding = location.pathname === '/onboarding';
   const pageTitle = AUTH_ROUTE_TITLES[location.pathname] || 'Authentication';
 
   useEffect(() => {
     document.title = `${pageTitle} — SmartTask`;
   }, [pageTitle]);
+
+  if (isLoginDarkMode) {
+    return (
+      <div className="st-auth-layout st-auth-layout--dark-pro">
+        <Suspense fallback={<RouteLoadingFallback message="Loading page..." />}>
+          <Outlet />
+        </Suspense>
+      </div>
+    );
+  }
 
   return (
     <div className="st-auth-layout">
@@ -35,10 +50,17 @@ function AuthLayout() {
           <span className="st-auth-layout__brand-name">SmartTask</span>
         </Link>
 
-        <Link to="/dashboard" className="st-auth-layout__preview-link">
-          <Icon name="arrowLeft" size={14} />
-          <span>Back to Preview App</span>
-        </Link>
+        {authStatus === 'authenticated' ? (
+          <Link to="/tasks" className="st-auth-layout__preview-link">
+            <Icon name="arrowLeft" size={14} />
+            <span>Back to Solo Workspace</span>
+          </Link>
+        ) : location.pathname !== '/login' ? (
+          <Link to="/login" className="st-auth-layout__preview-link">
+            <Icon name="arrowLeft" size={14} />
+            <span>Back to Sign In</span>
+          </Link>
+        ) : null}
       </div>
 
       <main
@@ -46,18 +68,9 @@ function AuthLayout() {
           isOnboarding ? 'st-auth-layout__card--wide' : ''
         }`}
       >
-        <div className="st-auth-layout__env-banner" role="status">
-          <span className="st-auth-layout__env-icon" aria-hidden="true">
-            <Icon name="info" size={14} />
-          </span>
-          <span>
-            <strong>Frontend UI Preview:</strong> Backend authentication and
-            sessions are not connected yet. Form submissions do not create
-            accounts or active sessions.
-          </span>
-        </div>
-
-        <Outlet />
+        <Suspense fallback={<RouteLoadingFallback message="Loading page..." />}>
+          <Outlet />
+        </Suspense>
       </main>
 
       <footer
@@ -65,9 +78,8 @@ function AuthLayout() {
           isOnboarding ? 'st-auth-layout__footer--wide' : ''
         }`}
       >
-        SmartTask uses backend-enforced authentication and Google OpenID Connect
-        identity scopes only (`openid`, `email`, `profile`). No Gmail inbox
-        access is ever requested.
+        SmartTask uses backend-enforced session authentication and email
+        verification before activating your private Solo Workspace.
       </footer>
     </div>
   );

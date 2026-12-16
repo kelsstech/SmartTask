@@ -13,6 +13,7 @@ const REQUEST_TYPE_LABELS = {
   [REQUEST_TYPES.TASK_CREATION]: 'Task Creation Request',
   [REQUEST_TYPES.DEADLINE_PRIORITY_CHANGE]: 'Deadline / Priority Change',
   [REQUEST_TYPES.TASK_DELETION]: 'Task Deletion Request',
+  [REQUEST_TYPES.TASK_REASSIGNMENT]: 'Task Reassignment Request',
 };
 
 const REQUEST_STATUS_META = {
@@ -60,10 +61,19 @@ function RequestRow({ request, currentRole, mode }) {
           {request.taskTitle}
         </div>
 
-        <p className="st-request-row__summary">{request.summary}</p>
+        <p className="st-request-row__summary">
+          {request.summary || request.requesterReason}
+        </p>
 
         <div className="st-request-row__meta">
           <span>Requested by: {request.requesterName}</span>
+          {request.proposedAssigneeName ? (
+            <span>Proposed Assignee: {request.proposedAssigneeName}</span>
+          ) : null}
+          {request.requesterReason &&
+          request.requesterReason !== request.summary ? (
+            <span>Reason: {request.requesterReason}</span>
+          ) : null}
           {request.proposedPriority ? (
             <span>Proposed Priority: {request.proposedPriority}</span>
           ) : null}

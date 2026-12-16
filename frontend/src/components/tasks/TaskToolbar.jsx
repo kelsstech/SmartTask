@@ -73,7 +73,7 @@ function TaskToolbar({
           htmlFor="task-priority-filter"
           className="st-task-toolbar__label"
         >
-          Priority
+          Task Priority
         </label>
         <select
           id="task-priority-filter"
@@ -141,7 +141,7 @@ function TaskToolbar({
         >
           <option value="due_asc">Due Date (Soonest)</option>
           <option value="due_desc">Due Date (Latest)</option>
-          <option value="priority_desc">Priority (High to Low)</option>
+          <option value="priority_desc">Task Priority (High to Low)</option>
           <option value="progress_desc">Progress (High to Low)</option>
           <option value="updated_desc">Recently Updated</option>
         </select>

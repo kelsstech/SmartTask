@@ -1,25 +1,55 @@
 sequenceDiagram
     actor Actor as Authorized Creator
+    actor Leader as Team Leader
     participant API as Express Task Controller
     participant DB as MySQL Transaction
 
-    Actor->>API: POST /api/tasks (scope_type, workspace/team/projectId, title, priority, due_date, assignee_user_id?)
+    Actor->>API: POST /api/tasks (scope_type, workspace/team/projectId, title, priority in low/medium/high, due_date?, assignee_user_id?)
+    API->>API: Authenticate Actor session/token (401 if unauthenticated)
     API->>DB: BEGIN TRANSACTION
     alt scope_type == 'solo'
         DB->>DB: Verify solo_workspaces.owner_user_id == Actor.id
-        DB->>DB: INSERT tasks (scope_type='solo', solo_workspace_id=ws.id, priority, workflow_status='pending', progress_percent=0, created_by=Actor.id)
+        DB->>DB: INSERT tasks (scope_type='solo', solo_workspace_id=ws.id, priority, workflow_status='pending', progress_percent=0, due_date?, created_by=Actor.id)
         Note right of DB: Solo tasks NEVER insert task_assignments (composite FK prohibits 'solo')
-        DB->>DB: INSERT task_audit_logs (task_id=NEW.id, task_request_id=NULL, actor_user_id=Actor.id, action_type='created')
+        DB->>DB: INSERT task_audit_logs (task_id=NEW.id, task_request_id=NULL, actor_user_id=Actor.id, action_type='created', before_json=NULL, after_json)
         DB-->>API: COMMIT
         API-->>Actor: 201 Created
     else scope_type in ('team', 'project')
-        DB->>DB: Verify Actor is active Team Leader and assignee_user_id is active member in target scope
-        DB->>DB: INSERT tasks (scope_type, team_id, project_id?, priority, workflow_status='pending', progress_percent=0, created_by=Actor.id)
+        DB->>DB: Verify teams.status='active' (and projects.status='active'), Actor is active Team Leader, and assignee_user_id is active member in target scope
+        DB->>DB: INSERT tasks (scope_type, team_id, project_id?, priority, workflow_status='pending', progress_percent=0, due_date?, created_by=Actor.id)
         DB->>DB: INSERT task_assignments (task_id=NEW.id, task_scope_type=scope_type, assignee_user_id=assignee_user_id, assigned_by=Actor.id, is_current=1, assignment_reason='initial_assignment')
-        DB->>DB: INSERT task_audit_logs (task_id=NEW.id, task_request_id=NULL, actor_user_id=Actor.id, action_type='created')
+        DB->>DB: INSERT task_audit_logs (task_id=NEW.id, task_request_id=NULL, actor_user_id=Actor.id, action_type='created', before_json=NULL, after_json)
         alt assignee_user_id != Actor.id
-            DB->>DB: INSERT notifications (recipient_user_id=assignee_user_id, notification_type='task_assigned', entity_type='task', entity_id=NEW.id)
+            DB->>DB: INSERT notifications (recipient_user_id=assignee_user_id, idempotency_key, notification_type='task_assigned', entity_type='task', entity_id=NEW.id)
         end
         DB-->>API: COMMIT
         API-->>Actor: 201 Created
+    end
+
+    Note over Leader,DB: Direct Team Leader Reassignment Flow (Co-Leader delegation & Project Leader never hold direct reassignment authority)
+    Leader->>API: PATCH /api/tasks/:id/assignee (new_assignee_user_id, assignment_reason)
+    API->>API: Authenticate Leader session/token (401 if unauthenticated)
+    API->>DB: BEGIN TRANSACTION
+    DB->>DB: SELECT * FROM tasks WHERE id=:id FOR UPDATE (404 if missing)
+    DB->>DB: Verify scope_type in ('team','project'), task/scope access, active teams/projects status, active team_memberships (and project_memberships if project), Team Leader authority, and is_archived=0
+    alt Unauthorized, missing access, inactive scope, or archived/solo task
+        DB-->>API: ROLLBACK
+        API-->>Leader: 403 / 409 / 422 Error
+    else Authorized active collaborative task
+        DB->>DB: SELECT * FROM task_assignments WHERE task_id=task.id AND is_current=1 FOR UPDATE (verify exactly 1 active assignment via uq_task_current_assignment)
+        DB->>DB: Verify new_assignee_user_id is an active member in target team/project scope
+        alt New assignee ineligible or active assignment invariant invalid
+            DB-->>API: ROLLBACK
+            API-->>Leader: 409 / 422 Conflict
+        else new_assignee_user_id == currentAssignment.assignee_user_id
+            DB-->>API: COMMIT (no writes)
+            API-->>Leader: 200 OK (pure idempotent no-op - no assignment record, no task-reassignment audit event, no duplicate notification)
+        else new_assignee_user_id <> currentAssignment.assignee_user_id
+            DB->>DB: UPDATE task_assignments SET is_current=0, unassigned_at=NOW(), unassigned_by=Leader.id WHERE id=currentAssignment.id
+            DB->>DB: INSERT task_assignments (task_id=task.id, task_scope_type=task.scope_type, assignee_user_id=new_assignee_user_id, assigned_by=Leader.id, is_current=1, assignment_reason=COALESCE(assignment_reason, 'direct_reassignment'))
+            DB->>DB: INSERT task_audit_logs (task_id=task.id, task_request_id=NULL, actor_user_id=Leader.id, action_type='reassigned', before_json, after_json)
+            DB->>DB: INSERT notifications (recipient_user_id=new_assignee_user_id, idempotency_key, notification_type='task_reassigned', entity_type='task', entity_id=task.id)
+            DB-->>API: COMMIT
+            API-->>Leader: 200 OK (task reassigned)
+        end
     end

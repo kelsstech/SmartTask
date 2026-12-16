@@ -14,6 +14,8 @@ import Drawer from '../Drawer.jsx';
 import Icon from '../Icon.jsx';
 import './TaskDetailDrawer.css';
 
+const TASK_DESCRIPTION_MAX = 500;
+
 const STATUS_META = {
   [TASK_STATUSES.PENDING]: { label: 'Pending', variant: 'amber' },
   [TASK_STATUSES.IN_PROGRESS]: { label: 'In Progress', variant: 'blue' },
@@ -22,8 +24,8 @@ const STATUS_META = {
 
 const PRIORITY_META = {
   low: { label: 'Low', variant: 'neutral' },
-  medium: { label: 'Medium', variant: 'amber' },
-  high: { label: 'High', variant: 'red' },
+  medium: { label: 'Medium', variant: 'neutral' },
+  high: { label: 'High', variant: 'blue' },
 };
 
 function formatDate(dateString) {
@@ -57,8 +59,17 @@ function TaskDetailDrawer({
   onClose,
   onSaveEdit,
   onSaveProgress,
+  onCompleteTask,
   onReopenTask,
+  onArchiveTask,
+  isMutating = false,
+  actionError = '',
 }) {
+  const isSoloLive = mode === 'solo';
+  const maxProgressInput = isSoloLive ? 99 : 100;
+  const initialDraftProgress =
+    isSoloLive && (task?.progress ?? 0) > 99 ? 99 : (task?.progress ?? 0);
+
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState(task?.title || '');
   const [editDescription, setEditDescription] = useState(
@@ -68,17 +79,20 @@ function TaskDetailDrawer({
   const [editDueDate, setEditDueDate] = useState(task?.dueDate || '');
   const [editErrors, setEditErrors] = useState({});
 
-  const [draftProgress, setDraftProgress] = useState(task?.progress ?? 0);
+  const [draftProgress, setDraftProgress] = useState(initialDraftProgress);
 
   const [isReopening, setIsReopening] = useState(false);
   const [reopenProgress, setReopenProgress] = useState(90);
   const [reopenReason, setReopenReason] = useState('');
   const [reopenErrors, setReopenErrors] = useState({});
+  const [isConfirmingArchive, setIsConfirmingArchive] = useState(false);
 
   if (!task) {
     return null;
   }
 
+  const formattedTaskId =
+    typeof task.id === 'number' ? `Task #${task.id}` : task.id;
   const todayDate = getLocalTodayDateString();
   const overdue = isTaskOverdue(task, todayDate);
   const statusInfo =
@@ -88,6 +102,8 @@ function TaskDetailDrawer({
   const allowEdit = canEditTask(task, currentRole, mode);
   const allowProgress = canUpdateTaskProgress(task, currentRole, mode);
   const allowReopen = canReopenTask(task, currentRole, mode);
+  const allowArchive =
+    isSoloLive && !task.isArchived && typeof onArchiveTask === 'function';
 
   const scopeLabel =
     mode === 'solo'
@@ -107,10 +123,10 @@ function TaskDetailDrawer({
   const combinedHistory = [
     ...completionHistory.map((entry, index) => ({
       kind: 'completed',
-      key: `completed-${entry.completedAt}-${index}`,
+      key: entry.id || `completed-${entry.completedAt}-${index}`,
       label: `Completed #${index + 1}`,
       timestamp: entry.completedAt,
-      actorName: entry.completedByName,
+      actorName: entry.completedByName || 'Account Owner',
       reason: null,
     })),
     ...reopenHistory.map((entry, index) => ({
@@ -118,14 +134,15 @@ function TaskDetailDrawer({
       key: entry.id || `reopened-${entry.reopenedAt}-${index}`,
       label: `Reopened #${index + 1} · ${entry.progress}%`,
       timestamp: entry.reopenedAt,
-      actorName: entry.reopenedByName,
+      actorName: entry.reopenedByName || 'Account Owner',
       reason: entry.reason,
     })),
   ].sort((a, b) => (a.timestamp || '').localeCompare(b.timestamp || ''));
 
-  const handleEditSubmit = (event) => {
+  const handleEditSubmit = async (event) => {
     event.preventDefault();
     const trimmedTitle = editTitle.trim();
+    const trimmedDescription = editDescription.trim();
     const nextErrors = {};
 
     if (!trimmedTitle) {
@@ -136,18 +153,25 @@ function TaskDetailDrawer({
       nextErrors.title = 'Task title must be 120 characters or fewer.';
     }
 
+    if (trimmedDescription.length > TASK_DESCRIPTION_MAX) {
+      nextErrors.description =
+        'Task description must be 500 characters or fewer.';
+    }
+
     setEditErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       return;
     }
 
-    onSaveEdit(task.id, mode, {
+    const result = await onSaveEdit(task.id, mode, {
       title: trimmedTitle,
-      description: editDescription.trim(),
+      description: trimmedDescription,
       priority: editPriority,
       dueDate: editDueDate || null,
     });
-    setIsEditing(false);
+    if (!result || result.ok !== false) {
+      setIsEditing(false);
+    }
   };
 
   const handleCancelEdit = () => {
@@ -165,7 +189,7 @@ function TaskDetailDrawer({
       setDraftProgress(0);
       return;
     }
-    setDraftProgress(Math.max(0, Math.min(100, parsed)));
+    setDraftProgress(Math.max(0, Math.min(maxProgressInput, parsed)));
   };
 
   const handleReopenProgressChange = (rawValue) => {
@@ -177,7 +201,7 @@ function TaskDetailDrawer({
     setReopenProgress(Math.max(1, Math.min(99, parsed)));
   };
 
-  const handleReopenSubmit = (event) => {
+  const handleReopenSubmit = async (event) => {
     event.preventDefault();
     const trimmedReason = reopenReason.trim();
     const nextErrors = {};
@@ -197,26 +221,30 @@ function TaskDetailDrawer({
       return;
     }
 
-    onReopenTask(task.id, mode, {
+    const result = await onReopenTask(task.id, mode, {
       progress: reopenProgress,
       reason: trimmedReason,
     });
-    setIsReopening(false);
-    setReopenReason('');
-    setReopenErrors({});
+    if (!result || result.ok !== false) {
+      setIsReopening(false);
+      setReopenReason('');
+      setReopenErrors({});
+    }
   };
 
   return (
     <Drawer
       isOpen={Boolean(task)}
       title={task.title}
-      subtitle={`${task.id} · ${scopeLabel}`}
+      subtitle={`${formattedTaskId} · ${scopeLabel}`}
       size="lg"
       onClose={onClose}
       footer={
         <>
           <span className="st-detail-drawer__muted" style={{ marginRight: 'auto' }}>
-            Local preview only — changes are not saved to MySQL.
+            {isSoloLive
+              ? 'Changes are saved directly to your Solo Workspace.'
+              : 'Local preview only — changes are not saved to MySQL.'}
           </span>
           <Button variant="secondary" size="md" onClick={onClose}>
             Close
@@ -225,13 +253,22 @@ function TaskDetailDrawer({
       }
     >
       <div className="st-detail-drawer">
+        {actionError ? (
+          <div
+            className="st-detail-drawer__notice st-detail-drawer__notice--amber"
+            role="alert"
+          >
+            <Icon name="risk" size={15} />
+            <span>{actionError}</span>
+          </div>
+        ) : null}
         <div className="st-detail-drawer__badges">
           <Badge variant={statusInfo.variant} dot>
             {statusInfo.label}
           </Badge>
           {overdue ? <Badge variant="red">Overdue</Badge> : null}
           <Badge variant={priorityInfo.variant}>
-            {priorityInfo.label} Priority
+            Task Priority: {priorityInfo.label}
           </Badge>
           {reopenHistory.length > 0 ? (
             <Badge variant="blue">
@@ -244,6 +281,16 @@ function TaskDetailDrawer({
           <div className="st-detail-drawer__meta-item">
             <span className="st-detail-drawer__meta-label">Workspace / Scope</span>
             <span className="st-detail-drawer__meta-value">{scopeLabel}</span>
+          </div>
+
+          <div className="st-detail-drawer__meta-item">
+            <span className="st-detail-drawer__meta-label">Task Priority</span>
+            <span className="st-detail-drawer__meta-value">
+              {priorityInfo.label}
+            </span>
+            <span className="st-detail-drawer__muted">
+              Indicates how important this task is.
+            </span>
           </div>
 
           <div className="st-detail-drawer__meta-item">
@@ -353,11 +400,43 @@ function TaskDetailDrawer({
                 </label>
                 <textarea
                   id="detail-edit-description"
-                  className="st-detail-form__textarea"
+                  className={`st-detail-form__textarea ${
+                    editErrors.description ? 'st-detail-form__input--error' : ''
+                  }`}
                   value={editDescription}
-                  onChange={(event) => setEditDescription(event.target.value)}
-                  maxLength={500}
+                  onChange={(event) => {
+                    setEditDescription(event.target.value);
+                    if (editErrors.description) {
+                      setEditErrors((prev) => ({
+                        ...prev,
+                        description: undefined,
+                      }));
+                    }
+                  }}
+                  placeholder="Optional notes, acceptance criteria, or checklist details (up to 500 trimmed characters)..."
+                  aria-invalid={editErrors.description ? 'true' : 'false'}
+                  aria-describedby={
+                    editErrors.description
+                      ? 'detail-edit-description-hint detail-edit-description-error'
+                      : 'detail-edit-description-hint'
+                  }
                 />
+                <span
+                  id="detail-edit-description-hint"
+                  className="st-detail-drawer__muted tabular-nums"
+                >
+                  {editDescription.trim().length} / {TASK_DESCRIPTION_MAX}{' '}
+                  characters (trimmed)
+                </span>
+                {editErrors.description ? (
+                  <span
+                    id="detail-edit-description-error"
+                    className="st-detail-form__error"
+                    role="alert"
+                  >
+                    {editErrors.description}
+                  </span>
+                ) : null}
               </div>
 
               <div className="st-detail-form__grid-2">
@@ -366,18 +445,25 @@ function TaskDetailDrawer({
                     htmlFor="detail-edit-priority"
                     className="st-detail-form__label"
                   >
-                    Priority
+                    Task Priority
                   </label>
                   <select
                     id="detail-edit-priority"
                     className="st-detail-form__select"
                     value={editPriority}
+                    aria-describedby="detail-edit-priority-hint"
                     onChange={(event) => setEditPriority(event.target.value)}
                   >
                     <option value="low">Low</option>
                     <option value="medium">Medium</option>
                     <option value="high">High</option>
                   </select>
+                  <span
+                    id="detail-edit-priority-hint"
+                    className="st-detail-drawer__muted"
+                  >
+                    Indicates how important this task is.
+                  </span>
                 </div>
 
                 <div className="st-detail-form__field">
@@ -407,17 +493,29 @@ function TaskDetailDrawer({
                     ) : null}
                   </div>
                   <span className="st-detail-drawer__muted">
-                    Optional — recommended for team and project planning.
+                    {isSoloLive
+                      ? 'Optional target completion date.'
+                      : 'Optional — recommended for team and project planning.'}
                   </span>
                 </div>
               </div>
 
               <div className="st-detail-form__actions">
-                <Button variant="secondary" size="sm" onClick={handleCancelEdit}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={isMutating}
+                  onClick={handleCancelEdit}
+                >
                   Cancel
                 </Button>
-                <Button type="submit" variant="primary" size="sm">
-                  Save Changes
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  disabled={isMutating}
+                >
+                  {isMutating ? 'Saving...' : 'Save Changes'}
                 </Button>
               </div>
             </form>
@@ -428,8 +526,8 @@ function TaskDetailDrawer({
               </p>
               {!allowEdit && mode === 'team' ? (
                 <p className="st-detail-drawer__muted">
-                  Direct editing of official task title, description, priority,
-                  and due date is restricted to the Team Leader.
+                  Direct editing of official task title, description, task
+                  priority, and due date is restricted to the Team Leader.
                 </p>
               ) : null}
             </>
@@ -462,9 +560,10 @@ function TaskDetailDrawer({
                       id="detail-progress-range"
                       type="range"
                       min="0"
-                      max="100"
+                      max={maxProgressInput}
                       className="st-progress-control__range"
                       value={draftProgress}
+                      disabled={isMutating}
                       onChange={(event) =>
                         handleProgressNumberChange(event.target.value)
                       }
@@ -472,10 +571,11 @@ function TaskDetailDrawer({
                     <input
                       type="number"
                       min="0"
-                      max="100"
+                      max={maxProgressInput}
                       aria-label="Progress percentage"
                       className="st-progress-control__number"
                       value={draftProgress}
+                      disabled={isMutating}
                       onChange={(event) =>
                         handleProgressNumberChange(event.target.value)
                       }
@@ -485,7 +585,7 @@ function TaskDetailDrawer({
 
                 <div className="st-progress-control__status-row">
                   <span className="st-detail-form__label">
-                    Derived Status (Automatic)
+                    {isSoloLive ? 'Progress Status' : 'Derived Status (Automatic)'}
                   </span>
                   <Badge variant={STATUS_META[draftStatus].variant} dot>
                     {STATUS_META[draftStatus].label}
@@ -493,23 +593,37 @@ function TaskDetailDrawer({
                 </div>
 
                 <span className="st-detail-drawer__muted">
-                  0% = Pending · 1–99% = In Progress · 100% = Completed.
-                  {draftStatus === TASK_STATUSES.COMPLETED
-                    ? ' Saving at 100% will record a completion entry.'
-                    : ''}
+                  {isSoloLive
+                    ? '0% = Pending · 1–99% = In Progress. Progress updates never auto-complete a task — use Mark Complete when finished.'
+                    : `0% = Pending · 1–99% = In Progress · 100% = Completed.${
+                        draftStatus === TASK_STATUSES.COMPLETED
+                          ? ' Saving at 100% will record a completion entry.'
+                          : ''
+                      }`}
                 </span>
 
                 <div className="st-detail-form__actions">
                   <Button
-                    variant="primary"
+                    variant="secondary"
                     size="sm"
-                    disabled={!hasProgressChange}
+                    disabled={!hasProgressChange || isMutating}
                     onClick={() =>
                       onSaveProgress(task.id, mode, draftProgress)
                     }
                   >
-                    Save Progress
+                    {isMutating ? 'Saving...' : 'Save Progress'}
                   </Button>
+                  {isSoloLive && typeof onCompleteTask === 'function' ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={isMutating}
+                      onClick={() => onCompleteTask(task.id, mode)}
+                    >
+                      <Icon name="check" size={14} />
+                      <span>Mark Complete (100%)</span>
+                    </Button>
+                  ) : null}
                 </div>
               </div>
             ) : (
@@ -655,6 +769,7 @@ function TaskDetailDrawer({
                   <Button
                     variant="secondary"
                     size="sm"
+                    disabled={isMutating}
                     onClick={() => {
                       setIsReopening(false);
                       setReopenReason('');
@@ -664,8 +779,13 @@ function TaskDetailDrawer({
                   >
                     Cancel
                   </Button>
-                  <Button type="submit" variant="primary" size="sm">
-                    Confirm Reopen
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    disabled={isMutating}
+                  >
+                    {isMutating ? 'Reopening...' : 'Confirm Reopen'}
                   </Button>
                 </div>
               </form>
@@ -673,11 +793,55 @@ function TaskDetailDrawer({
           </section>
         )}
 
+        {allowArchive ? (
+          <section className="st-detail-drawer__section">
+            <div className="st-detail-drawer__section-head">
+              <h3 className="st-detail-drawer__section-title">Archive Task</h3>
+              {!isConfirmingArchive ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={isMutating}
+                  onClick={() => setIsConfirmingArchive(true)}
+                >
+                  Archive Task
+                </Button>
+              ) : null}
+            </div>
+            <p className="st-detail-drawer__muted">
+              Archiving removes this task from your active Solo Workspace list
+              while preserving completion and reopen records.
+            </p>
+            {isConfirmingArchive ? (
+              <div className="st-detail-form__actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={isMutating}
+                  onClick={() => setIsConfirmingArchive(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={isMutating}
+                  onClick={() => onArchiveTask(task.id, mode)}
+                >
+                  {isMutating ? 'Archiving...' : 'Confirm Archive'}
+                </Button>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
         {/* Completion & Reopen History */}
         {combinedHistory.length > 0 ? (
           <section className="st-detail-drawer__section">
             <h3 className="st-detail-drawer__section-title">
-              Completion & Reopen History (Local Preview)
+              {isSoloLive
+                ? 'Completion & Reopen History'
+                : 'Completion & Reopen History (Local Preview)'}
             </h3>
 
             <ul className="st-history-list">

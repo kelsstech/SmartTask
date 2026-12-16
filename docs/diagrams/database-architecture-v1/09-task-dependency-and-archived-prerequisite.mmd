@@ -16,16 +16,35 @@ sequenceDiagram
         API-->>Leader: 409 Conflict
     end
 
-    Note over Leader,DB: Archiving or Restoring a Prerequisite Task
-    Leader->>API: POST /api/tasks/:prereqId/archive (or /restore)
+    Note over Leader,DB: Archiving or Restoring a Task (Authorization verified before idempotent no-op check)
+    Leader->>API: POST /api/tasks/:prereqId/archive (or /restore, replacementUserId?)
     API->>DB: BEGIN TRANSACTION
+    DB->>DB: Verify Actor authenticated & authorized for prereqId
     DB->>DB: SELECT * FROM tasks WHERE id=prereqId FOR UPDATE
-    alt Archive
-        DB->>DB: UPDATE tasks SET is_archived=1, archived_at=NOW(), archived_by=Leader.id WHERE id=prereqId
-        Note right of DB: task_dependencies preserved; dependent tasks unblocked without auto-completion
-    else Restore
-        DB->>DB: UPDATE tasks SET is_archived=0, archived_at=NULL, archived_by=NULL WHERE id=prereqId
-        Note right of DB: Unfinished restored prerequisite re-activates Blocked condition on dependents
+    alt Archive requested
+        alt is_archived == 1 (already archived)
+            DB-->>API: COMMIT (200 OK idempotent no-op - no audit/notification/assignment changes)
+        else is_archived == 0
+            DB->>DB: UPDATE tasks SET is_archived=1, archived_at=NOW(), archived_by=Leader.id WHERE id=prereqId
+            DB->>DB: SELECT * FROM task_requests WHERE task_id=prereqId AND status='pending' FOR UPDATE
+            DB->>DB: UPDATE pending requests SET status='cancelled', resolved_at=NOW() (no approval_decisions created)
+            DB->>DB: INSERT task_audit_logs per cancelled request (task_id=prereqId, task_request_id=req.id, action_type='request_cancelled_task_archived', before_json, after_json)
+            Note right of DB: task_dependencies preserved; dependent tasks unblocked without auto-completion
+            DB->>DB: INSERT task_audit_logs (task_id=prereqId, task_request_id=NULL, actor_user_id=Leader.id, action_type='archived', before_json, after_json)
+            DB-->>API: COMMIT
+        end
+    else Restore requested
+        alt is_archived == 0 (already active)
+            DB-->>API: COMMIT (200 OK idempotent no-op - no audit/notification/assignment changes)
+        else is_archived == 1
+            alt scope_type in ('team', 'project') and active assignee no longer active in target scope
+                DB->>DB: Require Team Leader-supplied eligible replacementUserId (409 if missing/ineligible)
+                DB->>DB: UPDATE task_assignments SET is_current=0, unassigned_at=NOW(), unassigned_by=Leader.id WHERE task_id=prereqId AND is_current=1
+                DB->>DB: INSERT task_assignments (task_id=prereqId, task_scope_type=scope_type, assignee_user_id=replacementUserId, assigned_by=Leader.id, is_current=1, assignment_reason='restore_handover')
+            end
+            DB->>DB: UPDATE tasks SET is_archived=0, archived_at=NULL, archived_by=NULL WHERE id=prereqId
+            Note right of DB: Unfinished restored prerequisite re-activates Blocked condition on dependents
+            DB->>DB: INSERT task_audit_logs (task_id=prereqId, task_request_id=NULL, actor_user_id=Leader.id, action_type='restored', before_json, after_json)
+            DB-->>API: COMMIT
+        end
     end
-    DB->>DB: INSERT task_audit_logs (task_id=prereqId, task_request_id=NULL, actor_user_id=Leader.id, action_type='archived'|'restored')
-    DB-->>API: COMMIT

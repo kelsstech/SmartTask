@@ -18,8 +18,8 @@ const STATUS_META = {
 
 const PRIORITY_META = {
   low: { label: 'Low', variant: 'neutral' },
-  medium: { label: 'Medium', variant: 'amber' },
-  high: { label: 'High', variant: 'red' },
+  medium: { label: 'Medium', variant: 'neutral' },
+  high: { label: 'High', variant: 'blue' },
 };
 
 const PENDING_REQUEST_META = {
@@ -30,6 +30,10 @@ const PENDING_REQUEST_META = {
   [REQUEST_TYPES.TASK_DELETION]: {
     label: 'Deletion Pending',
     variant: 'red',
+  },
+  [REQUEST_TYPES.TASK_REASSIGNMENT]: {
+    label: 'Reassignment Pending',
+    variant: 'amber',
   },
   [REQUEST_TYPES.TASK_CREATION]: {
     label: 'Approval Pending',
@@ -81,7 +85,7 @@ function TaskList({ mode, tasks, currentRole, onSelectTask }) {
               {isTeamMode ? <th scope="col">Scope</th> : null}
               {isTeamMode ? <th scope="col">Assignee</th> : null}
               <th scope="col">Status</th>
-              <th scope="col">Priority</th>
+              <th scope="col">Task Priority</th>
               <th scope="col">Due Date</th>
               <th scope="col">Progress</th>
               {isTeamMode ? <th scope="col">Pending Request</th> : null}
@@ -103,7 +107,9 @@ function TaskList({ mode, tasks, currentRole, onSelectTask }) {
                 <tr key={task.id}>
                   <td>
                     <div className="st-task-row__title">{task.title}</div>
-                    <div className="st-task-row__id">{task.id}</div>
+                    <div className="st-task-row__id">
+                      {typeof task.id === 'number' ? `#${task.id}` : task.id}
+                    </div>
                   </td>
 
                   {isTeamMode ? (
@@ -207,7 +213,9 @@ function TaskList({ mode, tasks, currentRole, onSelectTask }) {
               <div className="st-task-mobile-card__top">
                 <div>
                   <div className="st-task-row__title">{task.title}</div>
-                  <div className="st-task-row__id">{task.id}</div>
+                  <div className="st-task-row__id">
+                    {typeof task.id === 'number' ? `#${task.id}` : task.id}
+                  </div>
                 </div>
                 <Badge variant={statusInfo.variant} dot>
                   {statusInfo.label}
@@ -224,7 +232,7 @@ function TaskList({ mode, tasks, currentRole, onSelectTask }) {
                   </>
                 ) : null}
                 <Badge variant={priorityInfo.variant}>
-                  {priorityInfo.label}
+                  Task Priority: {priorityInfo.label}
                 </Badge>
                 <span
                   className={`st-task-row__due ${

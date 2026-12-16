@@ -5,7 +5,7 @@ sequenceDiagram
 
     Actor->>API: PATCH /api/tasks/:id/progress (progress_percent)
     API->>DB: BEGIN TRANSACTION
-    DB->>DB: SELECT * FROM tasks WHERE id=? FOR UPDATE
+    DB->>DB: SELECT * FROM tasks WHERE id=? FOR UPDATE (verify authorization and is_archived == 0)
     alt progress_percent == 100
         DB->>DB: SELECT COUNT(*) FROM task_dependencies d JOIN tasks p ON p.id=d.prerequisite_task_id WHERE d.task_id=? AND p.is_archived=0 AND p.workflow_status <> 'completed'
         alt Unarchived unfinished prerequisite exists
@@ -31,11 +31,11 @@ sequenceDiagram
         DB-->>API: COMMIT
     end
 
-    Note over Actor,DB: Reopening a Completed Task (original due_date preserved)
+    Note over Actor,DB: Reopening a Completed Task (original due_date preserved; overdue evaluated in effective workspace timezone)
     Actor->>API: POST /api/tasks/:id/reopen (selected_progress=90, reason)
     API->>DB: BEGIN TRANSACTION
-    DB->>DB: SELECT * FROM tasks WHERE id=? FOR UPDATE
-    DB->>DB: Verify status=='completed', selected_progress in 1..99, non-empty reason, authorized actor
+    DB->>DB: SELECT * FROM tasks WHERE id=? FOR UPDATE (verify authorization and is_archived == 0)
+    DB->>DB: Verify status=='completed', selected_progress in 1..99, non-empty reason
     DB->>DB: UPDATE tasks SET progress_percent=selected_progress, workflow_status='in_progress', completed_at=NULL, completed_by=NULL WHERE id=task.id
     DB->>DB: INSERT task_reopen_events (task_id=task.id, reopened_by=Actor.id, selected_progress, reason)
     DB->>DB: INSERT task_audit_logs (task_id=task.id, task_request_id=NULL, actor_user_id=Actor.id, action_type='reopened')

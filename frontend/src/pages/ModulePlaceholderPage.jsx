@@ -5,6 +5,8 @@ import SectionCard from '../components/SectionCard.jsx';
 import './ModulePlaceholderPage.css';
 
 function ModulePlaceholderPage({ module }) {
+  const isUnderDevelopment = module.availabilityStatus === 'under_development';
+
   return (
     <div className="st-placeholder">
       <div className="st-placeholder__header">
@@ -12,8 +14,8 @@ function ModulePlaceholderPage({ module }) {
           <h1 className="st-placeholder__title">{module.title}</h1>
           <p className="st-placeholder__subtitle">{module.summary}</p>
         </div>
-        <Badge variant="blue" dot>
-          {module.badgeText || 'Planned Module'}
+        <Badge variant={module.badgeVariant || 'neutral'} dot>
+          {module.badgeText || 'Coming Soon'}
         </Badge>
       </div>
 
@@ -22,16 +24,27 @@ function ModulePlaceholderPage({ module }) {
           <Icon name="info" size={16} />
         </span>
         <div>
-          <strong>Module Under Development:</strong> This route is active in
-          SmartTask Frontend Navigation v1.0 as a structured placeholder. Backend
-          APIs, database persistence, authentication, and ML prediction services
-          are not connected yet.
+          {isUnderDevelopment ? (
+            <>
+              <strong>Under Development:</strong> {module.title} is actively in
+              development and is not connected to a live ML prediction model in
+              this deployment. No simulated or fabricated risk predictions are
+              displayed.
+            </>
+          ) : (
+            <>
+              <strong>Coming Soon:</strong> {module.title} is part of
+              SmartTask&apos;s gradual feature rollout and is not enabled in this
+              deployment yet. Use <strong>My Tasks</strong> for live personal
+              task management.
+            </>
+          )}
         </div>
       </div>
 
       <SectionCard
         title={`Planned Scope: ${module.title}`}
-        subtitle="Intended capabilities scheduled for implementation in upcoming phases"
+        subtitle="Capabilities scheduled for gradual activation in upcoming releases"
         action={<Icon name={module.icon} size={18} />}
       >
         <div className="st-placeholder__card-body">
@@ -51,8 +64,8 @@ function ModulePlaceholderPage({ module }) {
             <span className="st-placeholder__route-path">
               Route: {module.path}
             </span>
-            <Link to="/dashboard" className="st-placeholder__back-link">
-              Return to Dashboard
+            <Link to="/tasks" className="st-placeholder__back-link">
+              Return to Solo Workspace
             </Link>
           </div>
         </div>

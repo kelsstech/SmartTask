@@ -40,8 +40,20 @@
 
 .st-section-card__body {
   padding: var(--space-5);
+  min-width: 0;
 }
 
 .st-section-card__body--flush {
   padding: 0;
+}
+
+@media (max-width: 480px) {
+  .st-section-card__header {
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .st-section-card__heading {
+    flex: 1 1 200px;
+  }
 }

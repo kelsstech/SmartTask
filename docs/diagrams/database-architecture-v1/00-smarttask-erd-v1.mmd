@@ -48,7 +48,7 @@ erDiagram
 
     solo_workspaces {
         bigint id PK
-        bigint owner_user_id FK
+        bigint owner_user_id FK_UK
         varchar name
         varchar timezone
         datetime created_at
@@ -289,7 +289,7 @@ erDiagram
         bigint team_id FK
         bigint project_id FK
         bigint task_id FK
-        bigint resulting_task_id FK
+        bigint resulting_task_id FK_UK
         bigint requester_id FK
         varchar status
         json payload_json
@@ -300,7 +300,7 @@ erDiagram
 
    approval_decisions {
     bigint id PK
-    bigint task_request_id FK
+    bigint task_request_id FK_UK
     bigint decided_by FK
     varchar authority_source
     varchar decision
@@ -326,6 +326,7 @@ erDiagram
         varchar notification_type
         varchar entity_type
         bigint entity_id
+        varchar idempotency_key UK
         varchar title
         text body
         tinyint is_read

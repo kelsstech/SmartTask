@@ -1,0 +1,110 @@
+.st-project-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--color-border-default);
+  background-color: var(--color-bg-subtle);
+}
+
+.st-project-toolbar__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 150px;
+}
+
+.st-project-toolbar__field--search {
+  flex: 1 1 240px;
+  min-width: 200px;
+}
+
+.st-project-toolbar__label {
+  font-size: 0.6875rem;
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.st-project-toolbar__input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.st-project-toolbar__search-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--color-text-subtle);
+  pointer-events: none;
+  display: inline-flex;
+}
+
+.st-project-toolbar__input,
+.st-project-toolbar__select {
+  height: 34px;
+  width: 100%;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: var(--text-xs);
+  padding: 0 var(--space-3);
+}
+
+.st-project-toolbar__input {
+  padding-left: 32px;
+  padding-right: 30px;
+}
+
+.st-project-toolbar__input::placeholder {
+  color: var(--color-text-subtle);
+}
+
+.st-project-toolbar__clear-search {
+  position: absolute;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.st-project-toolbar__clear-search:hover {
+  background-color: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+}
+
+.st-project-toolbar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+@media (max-width: 767px) {
+  .st-project-toolbar {
+    padding: var(--space-4);
+  }
+
+  .st-project-toolbar__field {
+    flex: 1 1 calc(50% - var(--space-2));
+    min-width: 130px;
+  }
+
+  .st-project-toolbar__field--search {
+    flex: 1 1 100%;
+  }
+
+  .st-project-toolbar__actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

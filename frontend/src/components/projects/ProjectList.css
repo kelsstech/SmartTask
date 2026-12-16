@@ -1,0 +1,206 @@
+.st-project-list__desktop {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.st-project-table {
+  width: 100%;
+  min-width: 820px;
+  text-align: left;
+}
+
+.st-project-table th {
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--color-bg-subtle);
+  border-bottom: 1px solid var(--color-border-default);
+  font-size: 0.6875rem;
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.st-project-table td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border-subtle);
+  vertical-align: top;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.st-project-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.st-project-table tbody tr:hover {
+  background-color: var(--color-bg-subtle);
+}
+
+.st-project-row__title {
+  font-weight: var(--weight-medium);
+  color: var(--color-text-primary);
+  max-width: 36ch;
+  overflow-wrap: anywhere;
+}
+
+.st-project-row__title-btn {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.st-project-row__title-btn:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.st-project-row__id {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.st-project-row__desc {
+  margin-top: 4px;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  line-height: var(--leading-normal);
+  max-width: 36ch;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.st-project-row__team {
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+}
+
+.st-project-row__tz {
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.st-project-row__muted {
+  font-size: var(--text-xs);
+  color: var(--color-text-subtle);
+}
+
+.st-project-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.st-project-progress-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 132px;
+}
+
+.st-project-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.st-project-progress__bar {
+  flex: 1 1 auto;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-bg-canvas);
+  overflow: hidden;
+}
+
+.st-project-progress__fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary);
+}
+
+.st-project-progress__fill--completed {
+  background-color: var(--color-status-green-solid);
+}
+
+.st-project-progress__value {
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  min-width: 32px;
+  text-align: right;
+}
+
+.st-project-progress__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+/* Mobile Stacked Project List */
+.st-project-list__mobile {
+  display: none;
+}
+
+.st-project-mobile-card {
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--color-border-default);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.st-project-mobile-card:last-child {
+  border-bottom: 0;
+}
+
+.st-project-mobile-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.st-project-mobile-card .st-project-row__desc {
+  max-width: 100%;
+}
+
+.st-project-mobile-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.st-project-mobile-card__bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+@media (max-width: 959px) {
+  .st-project-list__desktop {
+    display: none;
+  }
+
+  .st-project-list__mobile {
+    display: block;
+  }
+}

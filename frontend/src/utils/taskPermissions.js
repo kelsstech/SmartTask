@@ -16,6 +16,7 @@ export const REQUEST_TYPES = {
   TASK_CREATION: 'task_creation',
   DEADLINE_PRIORITY_CHANGE: 'deadline_priority_change',
   TASK_DELETION: 'task_deletion',
+  TASK_REASSIGNMENT: 'task_reassignment',
 };
 
 export const PREVIEW_ROLES = [
@@ -63,26 +64,26 @@ export const PREVIEW_ROLES = [
     label: 'Project Member',
     userId: 'u-pm-patel',
     displayName: 'K. Patel',
-    teamId: null,
-    teamName: null,
+    teamId: 'team-core',
+    teamName: 'Product Delivery Team',
     authorizedProjectIds: ['proj-data'],
     managedProjectIds: [],
     delegatedCategories: [],
     permissionSummary:
-      'Full Solo control. Scoped strictly to authorized project (Data Layer) with Team Member task permissions (progress/status & reopen on assigned tasks).',
+      'Full Solo control. Active parent-team member scoped strictly to authorized project (Data Layer) with Team Member task permissions (progress/status & reopen on assigned tasks).',
   },
   {
     id: 'project_leader',
     label: 'Project Leader',
     userId: 'u-pl-chen',
     displayName: 'L. Chen',
-    teamId: null,
-    teamName: null,
+    teamId: 'team-core',
+    teamName: 'Product Delivery Team',
     authorizedProjectIds: ['proj-data', 'proj-collab'],
     managedProjectIds: ['proj-data', 'proj-collab'],
     delegatedCategories: [],
     permissionSummary:
-      'Full Solo control. Primary approver for task creation requests in assigned projects (Data Layer, Team Collaboration). Cannot directly edit official project definitions or approve change/deletion requests in v1.0.',
+      'Full Solo control. Active parent-team member and primary approver for task creation, deadline/priority change, and task deletion requests in active managed projects (Data Layer, Team Collaboration). Cannot directly edit official project definitions, directly reassign tasks, or approve reassignment requests.',
   },
   {
     id: 'co_leader',
@@ -93,12 +94,9 @@ export const PREVIEW_ROLES = [
     teamName: 'Product Delivery Team',
     authorizedProjectIds: ['proj-core', 'proj-collab'],
     managedProjectIds: [],
-    delegatedCategories: [
-      REQUEST_TYPES.DEADLINE_PRIORITY_CHANGE,
-      REQUEST_TYPES.TASK_DELETION,
-    ],
+    delegatedCategories: ['workload_redistribution'],
     permissionSummary:
-      'Full Solo control. Delegated approval authority in Product Delivery Team for Deadline/Priority Change and Task Deletion requests only (no self-approval). Updates progress/reopens only tasks assigned to them.',
+      'Full Solo control. Delegated approval authority in Product Delivery Team for Task Reassignment requests only with active workload_redistribution delegation (no direct reassignment, no self-approval). Updates progress/reopens only tasks assigned to them.',
   },
 ];
 
@@ -116,11 +114,14 @@ export function getLocalTodayDateString(date = new Date()) {
 }
 
 export function isTaskOverdue(task, referenceDate = getLocalTodayDateString()) {
-  if (!task || !task.dueDate) {
+  if (!task || !task.dueDate || task.isArchived) {
     return false;
   }
   if (task.status === TASK_STATUSES.COMPLETED) {
     return false;
+  }
+  if (typeof task.isOverdue === 'boolean') {
+    return task.isOverdue;
   }
   return task.dueDate < referenceDate;
 }
@@ -136,18 +137,23 @@ export function getVisibleSoloTasks(soloTasks, user) {
 }
 
 export function canViewTeamTask(task, user) {
-  if (user.id === 'individual_user') {
+  if (!task || !user || user.id === 'individual_user') {
+    return false;
+  }
+
+  if (!user.teamId || task.teamId !== user.teamId) {
     return false;
   }
 
   if (user.id === 'team_leader') {
-    return task.teamId === user.teamId;
+    return true;
   }
 
   if (user.id === 'project_leader') {
     return (
       Boolean(task.projectId) &&
-      user.managedProjectIds.includes(task.projectId)
+      (user.managedProjectIds.includes(task.projectId) ||
+        user.authorizedProjectIds.includes(task.projectId))
     );
   }
 
@@ -159,13 +165,16 @@ export function canViewTeamTask(task, user) {
   }
 
   if (user.id === 'team_member' || user.id === 'co_leader') {
-    if (task.teamId !== user.teamId) return false;
-    if (task.assigneeId === user.userId) return true;
-    if (task.scopeType === 'team') return true;
-    return (
-      Boolean(task.projectId) &&
-      user.authorizedProjectIds.includes(task.projectId)
-    );
+    if (task.scopeType === 'project' || Boolean(task.projectId)) {
+      return (
+        Boolean(task.projectId) &&
+        user.authorizedProjectIds.includes(task.projectId)
+      );
+    }
+    if (task.scopeType === 'team') {
+      return true;
+    }
+    return false;
   }
 
   return false;
@@ -176,22 +185,30 @@ export function getVisibleTeamTasks(teamTasks, user) {
 }
 
 export function canEditTask(task, user, mode) {
-  if (!task || !user) return false;
+  if (!task || task.isArchived || task.isProjectArchived) return false;
 
   if (mode === 'solo') {
-    return task.ownerId === user.userId;
+    if ('ownerId' in task) {
+      return Boolean(user) && task.ownerId === user.userId;
+    }
+    return task.scopeType === 'solo';
   }
 
+  if (!user) return false;
   return user.id === 'team_leader' && task.teamId === user.teamId;
 }
 
 export function canUpdateTaskProgress(task, user, mode) {
-  if (!task || !user) return false;
+  if (!task || task.isArchived || task.isProjectArchived) return false;
 
   if (mode === 'solo') {
-    return task.ownerId === user.userId;
+    if ('ownerId' in task) {
+      return Boolean(user) && task.ownerId === user.userId;
+    }
+    return task.scopeType === 'solo';
   }
 
+  if (!user) return false;
   if (user.id === 'team_leader') {
     return task.teamId === user.teamId;
   }
@@ -207,7 +224,7 @@ export function canReopenTask(task, user, mode) {
 }
 
 export function canApproveRequest(request, user) {
-  if (!request || request.status !== 'pending') {
+  if (!request || !user || request.status !== 'pending') {
     return false;
   }
 
@@ -221,24 +238,37 @@ export function canApproveRequest(request, user) {
   }
 
   if (user.id === 'project_leader') {
+    const projectLeaderAllowedTypes = [
+      REQUEST_TYPES.TASK_CREATION,
+      REQUEST_TYPES.DEADLINE_PRIORITY_CHANGE,
+      REQUEST_TYPES.TASK_DELETION,
+    ];
     return (
-      request.requestType === REQUEST_TYPES.TASK_CREATION &&
+      Boolean(user.teamId) &&
+      request.teamId === user.teamId &&
+      projectLeaderAllowedTypes.includes(request.requestType) &&
       Boolean(request.projectId) &&
       user.managedProjectIds.includes(request.projectId)
     );
   }
 
   if (user.id === 'co_leader') {
+    if (request.requestType !== REQUEST_TYPES.TASK_REASSIGNMENT) {
+      return false;
+    }
+    const hasWorkloadDelegation =
+      Array.isArray(user.delegatedCategories) &&
+      user.delegatedCategories.includes('workload_redistribution');
+    if (!hasWorkloadDelegation) {
+      return false;
+    }
     const inTeamScope = Boolean(user.teamId) && request.teamId === user.teamId;
-    const inResourceScope = request.projectId
+    if (!inTeamScope) {
+      return false;
+    }
+    return request.projectId
       ? user.authorizedProjectIds.includes(request.projectId)
-      : inTeamScope;
-
-    return (
-      inTeamScope &&
-      inResourceScope &&
-      user.delegatedCategories.includes(request.requestType)
-    );
+      : true;
   }
 
   return false;
@@ -364,6 +394,9 @@ export function getTaskCreationScopes(user, projectCatalog = []) {
     });
 
     for (const project of projectCatalog) {
+      if (project.status === 'archived') {
+        continue;
+      }
       if (project.teamId === user.teamId) {
         scopes.push({
           key: `project:${project.id}`,
@@ -396,6 +429,9 @@ export function getTaskCreationScopes(user, projectCatalog = []) {
     });
 
     for (const project of projectCatalog) {
+      if (project.status === 'archived') {
+        continue;
+      }
       if (
         project.teamId === user.teamId &&
         user.authorizedProjectIds.includes(project.id)
@@ -419,7 +455,14 @@ export function getTaskCreationScopes(user, projectCatalog = []) {
 
   if (user.id === 'project_member' || user.id === 'project_leader') {
     for (const project of projectCatalog) {
-      if (user.authorizedProjectIds.includes(project.id)) {
+      if (project.status === 'archived') {
+        continue;
+      }
+      if (
+        Boolean(user.teamId) &&
+        project.teamId === user.teamId &&
+        user.authorizedProjectIds.includes(project.id)
+      ) {
         scopes.push({
           key: `project:${project.id}`,
           label: `${project.name} (Project Creation Request)`,

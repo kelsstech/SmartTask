@@ -1,9 +1,21 @@
 import { NavLink } from 'react-router';
 import Icon from '../components/Icon.jsx';
-import { NAVIGATION_GROUPS } from '../utils/navigationConfig.js';
+import { getVisibleNavigationGroups } from '../utils/navigationConfig.js';
 import './Sidebar.css';
 
-function Sidebar({ id = 'primary-sidebar', onClose }) {
+function getSidebarStatusModifier(item) {
+  if (item.availabilityStatus === 'live') {
+    return 'live';
+  }
+  if (item.availabilityStatus === 'under_development') {
+    return 'dev';
+  }
+  return 'soon';
+}
+
+function Sidebar({ id = 'primary-sidebar', onClose, onNavigate }) {
+  const visibleNavigationGroups = getVisibleNavigationGroups();
+
   return (
     <aside id={id} className="st-sidebar" aria-label="Primary navigation">
       <div className="st-sidebar__brand">
@@ -13,7 +25,9 @@ function Sidebar({ id = 'primary-sidebar', onClose }) {
           </span>
           <div className="st-sidebar__brand-text">
             <span className="st-sidebar__name">SmartTask</span>
-            <span className="st-sidebar__tagline">Workload & Risk Suite</span>
+            <span className="st-sidebar__tagline">
+              Task &amp; Workload Platform
+            </span>
           </div>
         </div>
         {onClose ? (
@@ -29,42 +43,56 @@ function Sidebar({ id = 'primary-sidebar', onClose }) {
       </div>
 
       <nav className="st-sidebar__nav">
-        {NAVIGATION_GROUPS.map((group) => (
+        {visibleNavigationGroups.map((group) => (
           <div key={group.label}>
             <div className="st-sidebar__group-label">{group.label}</div>
             <ul className="st-sidebar__list">
-              {group.items.map((item) => (
-                <li key={item.id}>
-                  <NavLink
-                    to={item.path}
-                    end={item.path === '/dashboard'}
-                    onClick={onClose}
-                    className={({ isActive }) =>
-                      [
-                        'st-sidebar__item',
-                        isActive ? 'st-sidebar__item--active' : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' ')
-                    }
-                  >
-                    <span className="st-sidebar__item-main">
-                      <Icon name={item.icon} size={17} />
-                      <span>{item.title}</span>
-                    </span>
-                  </NavLink>
-                </li>
-              ))}
+              {group.items.map((item) => {
+                const statusMod = getSidebarStatusModifier(item);
+                const showStatusTag = item.id !== 'dashboard' && item.statusLabel;
+                return (
+                  <li key={item.id}>
+                    <NavLink
+                      to={item.path}
+                      end={item.path === '/dashboard'}
+                      onClick={onNavigate || onClose}
+                      className={({ isActive }) =>
+                        [
+                          'st-sidebar__item',
+                          !item.isImplemented ? 'st-sidebar__item--planned' : '',
+                          isActive ? 'st-sidebar__item--active' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')
+                      }
+                    >
+                      <span className="st-sidebar__item-main">
+                        <Icon name={item.icon} size={17} />
+                        <span>{item.title}</span>
+                      </span>
+                      {showStatusTag ? (
+                        <span
+                          className={`st-sidebar__status st-sidebar__status--${statusMod}`}
+                        >
+                          {item.statusLabel}
+                        </span>
+                      ) : null}
+                    </NavLink>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         ))}
       </nav>
 
       <div className="st-sidebar__footer">
-        <div className="st-sidebar__workspace-label">Foundation Preview</div>
-        <div className="st-sidebar__workspace-name">Product Delivery Team</div>
+        <div className="st-sidebar__workspace-label">SmartTask Workspace</div>
+        <div className="st-sidebar__workspace-name">
+          Solo &amp; Teams Active
+        </div>
         <div className="st-sidebar__workspace-meta">
-          Static UI shell · No live backend
+          My Tasks &amp; Teams live · More rolling out
         </div>
       </div>
     </aside>

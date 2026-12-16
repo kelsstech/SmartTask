@@ -15,7 +15,10 @@ export const NAVIGATION_GROUPS = [
         breadcrumb: 'SmartTask Workspace / Overview',
         icon: 'dashboard',
         isImplemented: true,
-        badgeText: 'Sample Data Preview',
+        availabilityStatus: 'live',
+        statusLabel: 'Live',
+        badgeText: 'Solo Workspace Overview',
+        badgeVariant: 'blue',
       },
       {
         id: 'tasks',
@@ -24,7 +27,35 @@ export const NAVIGATION_GROUPS = [
         breadcrumb: 'SmartTask Workspace / My Tasks',
         icon: 'tasks',
         isImplemented: true,
-        badgeText: 'Sample Data Preview',
+        availabilityStatus: 'live',
+        statusLabel: 'Live',
+        badgeText: 'Solo Tasks Live',
+        badgeVariant: 'green',
+        dashboardSummary:
+          'Create, track, complete, reopen, and archive personal tasks persisted to your account.',
+        actionLabel: 'Open My Tasks',
+      },
+      {
+        id: 'teams',
+        path: '/teams',
+        title: 'Teams',
+        breadcrumb: 'SmartTask Workspace / Teams',
+        icon: 'users',
+        isImplemented: true,
+        availabilityStatus: 'live',
+        statusLabel: 'Live',
+        badgeText: 'Teams Live',
+        badgeVariant: 'green',
+        dashboardSummary:
+          'Team creation, invitations, leader/member roles, and isolated collaborative workspaces.',
+        actionLabel: 'Open Teams',
+        summary:
+          'Team management workspace for creating teams, issuing email invitations, and managing team roles.',
+        plannedCapabilities: [
+          'Create isolated teams with explicit Team Owner and Team Leader separation',
+          'Email-verified team invitations with role assignment and safe revocation',
+          'Authorized member role updates and task handover workflows upon removal',
+        ],
       },
       {
         id: 'projects',
@@ -32,21 +63,71 @@ export const NAVIGATION_GROUPS = [
         title: 'Projects',
         breadcrumb: 'SmartTask Workspace / Projects',
         icon: 'projects',
-        isImplemented: false,
-        badgeText: 'Planned Module',
+        isImplemented: true,
+        availabilityStatus: 'live',
+        statusLabel: 'Live',
+        badgeText: 'Projects Live',
+        badgeVariant: 'green',
+        dashboardSummary:
+          'Project directories, project leadership assignment, and scoped team deliverables.',
+        actionLabel: 'Open Projects',
         summary:
-          'Project organization hub for grouping tasks, managing project membership, and reviewing milestone timelines.',
+          'Team-scoped project workspace for organizing deliverables, assigning a Project Leader, and managing project membership.',
         plannedCapabilities: [
-          'Project directory with member assignment and role visibility',
-          'Project-level task progress and milestone tracking',
-          'Scoped project permissions for Team Leaders and assigned members',
+          'Active and archived project management under authorized parent teams',
+          'Single active Project Leader governance and member-scoped visibility',
+          'Project-level task tracking integrated with approval workflows',
         ],
       },
     ],
   },
   {
-    label: 'Workload & Risk',
+    label: 'Intelligence & Planning',
     items: [
+      {
+        id: 'deadline-risks',
+        path: '/deadline-risks',
+        title: 'AI Deadline Risk',
+        breadcrumb: 'SmartTask Workspace / AI Deadline Risk',
+        icon: 'risk',
+        isImplemented: false,
+        availabilityStatus: 'under_development',
+        statusLabel: 'Under Dev',
+        badgeText: 'Under Development',
+        badgeVariant: 'amber',
+        dashboardSummary:
+          'ML-assisted Low, Medium, and High deadline risk classification with clear contributing factors.',
+        actionLabel: 'View Status',
+        summary:
+          'Machine Learning deadline risk service (Python, scikit-learn, Flask) providing Low, Medium, and High risk classifications separate from user-selected Task Priority.',
+        plannedCapabilities: [
+          'Predicted Low, Medium, and High deadline risk via a dedicated Flask ML API',
+          'Human-readable explanations of contributing workload and schedule factors',
+          'Time-aware historical audit telemetry so model evaluations remain free of data leakage',
+        ],
+      },
+      {
+        id: 'calendar',
+        path: '/calendar',
+        title: 'Calendar',
+        breadcrumb: 'SmartTask Workspace / Calendar',
+        icon: 'calendar',
+        isImplemented: false,
+        availabilityStatus: 'coming_soon',
+        statusLabel: 'Coming Soon',
+        badgeText: 'Coming Soon',
+        badgeVariant: 'neutral',
+        dashboardSummary:
+          'Schedule timeline view and authorized Google Calendar synchronization.',
+        actionLabel: 'View Status',
+        summary:
+          'Schedule view and external Google Calendar integration for aligning task deadlines with upcoming availability.',
+        plannedCapabilities: [
+          'Calendar timeline of upcoming task due dates and project milestones',
+          'Authorized Google Calendar API synchronization',
+          'Conflict visibility alongside workload planning',
+        ],
+      },
       {
         id: 'workload',
         path: '/workload',
@@ -54,7 +135,10 @@ export const NAVIGATION_GROUPS = [
         breadcrumb: 'SmartTask Workspace / Team Workload',
         icon: 'workload',
         isImplemented: false,
-        badgeText: 'Planned Module',
+        availabilityStatus: 'coming_soon',
+        statusLabel: 'Coming Soon',
+        badgeText: 'Coming Soon',
+        badgeVariant: 'neutral',
         summary:
           'Workload monitoring workspace to identify potentially overloaded team members and review balanced task allocation.',
         plannedCapabilities: [
@@ -64,29 +148,16 @@ export const NAVIGATION_GROUPS = [
         ],
       },
       {
-        id: 'deadline-risks',
-        path: '/deadline-risks',
-        title: 'Deadline Risks',
-        breadcrumb: 'SmartTask Workspace / Deadline Risks',
-        icon: 'risk',
-        isImplemented: false,
-        badgeText: 'Planned Module',
-        summary:
-          'Dedicated risk review workspace for Low, Medium, and High deadline risk classifications produced by the Flask ML service.',
-        plannedCapabilities: [
-          'On-demand risk classification (Low, Medium, High) from the ML API service',
-          'Human-readable explanations of key contributing workload and schedule factors',
-          'Decision-support triage for Team Leaders and individual contributors',
-        ],
-      },
-      {
         id: 'analytics',
         path: '/analytics',
         title: 'Analytics & Reports',
         breadcrumb: 'SmartTask Workspace / Analytics & Reports',
         icon: 'analytics',
         isImplemented: false,
-        badgeText: 'Planned Module',
+        availabilityStatus: 'coming_soon',
+        statusLabel: 'Coming Soon',
+        badgeText: 'Coming Soon',
+        badgeVariant: 'neutral',
         summary:
           'Productivity and delivery reporting module for reviewing completed task trends, schedule adherence, and workload history.',
         plannedCapabilities: [
@@ -103,11 +174,17 @@ export const NAVIGATION_GROUPS = [
       {
         id: 'chat',
         path: '/chat',
-        title: 'Team Chat',
-        breadcrumb: 'SmartTask Workspace / Team Chat',
+        title: 'Chat',
+        breadcrumb: 'SmartTask Workspace / Chat',
         icon: 'messages',
         isImplemented: false,
-        badgeText: 'Planned Module',
+        availabilityStatus: 'coming_soon',
+        statusLabel: 'Coming Soon',
+        badgeText: 'Coming Soon',
+        badgeVariant: 'neutral',
+        dashboardSummary:
+          'Authorized real-time Global, Team, Project, and Direct messaging via Socket.IO.',
+        actionLabel: 'View Status',
         summary:
           'Authorized real-time collaboration workspace supporting Global Chat, Private Team Chat, Project Chat, and Direct Messages.',
         plannedCapabilities: [
@@ -117,29 +194,16 @@ export const NAVIGATION_GROUPS = [
         ],
       },
       {
-        id: 'calendar',
-        path: '/calendar',
-        title: 'Calendar',
-        breadcrumb: 'SmartTask Workspace / Calendar',
-        icon: 'calendar',
-        isImplemented: false,
-        badgeText: 'Planned Module',
-        summary:
-          'Schedule view and external Google Calendar integration for aligning task deadlines with upcoming team availability.',
-        plannedCapabilities: [
-          'Calendar timeline of upcoming task due dates and project milestones',
-          'Authorized Google Calendar API synchronization',
-          'Conflict visibility alongside team workload planning',
-        ],
-      },
-      {
         id: 'settings',
         path: '/settings',
         title: 'Settings',
         breadcrumb: 'SmartTask Workspace / Settings',
         icon: 'settings',
         isImplemented: false,
-        badgeText: 'Planned Module',
+        availabilityStatus: 'coming_soon',
+        statusLabel: 'Coming Soon',
+        badgeText: 'Coming Soon',
+        badgeVariant: 'neutral',
         summary:
           'Account preferences, role information, notification controls, and connected integration settings.',
         plannedCapabilities: [
@@ -154,21 +218,82 @@ export const NAVIGATION_GROUPS = [
 
 export const ALL_NAV_ITEMS = NAVIGATION_GROUPS.flatMap((group) => group.items);
 
+export const CORE_DASHBOARD_MODULE_IDS = [
+  'tasks',
+  'teams',
+  'projects',
+  'calendar',
+  'chat',
+  'deadline-risks',
+];
+
+export const CORE_DASHBOARD_MODULES = CORE_DASHBOARD_MODULE_IDS.map((id) =>
+  ALL_NAV_ITEMS.find((item) => item.id === id),
+).filter(Boolean);
+
 export const PLACEHOLDER_NAV_ITEMS = ALL_NAV_ITEMS.filter(
   (item) => !item.isImplemented,
 );
 
+export function isPreviewModulesEnabled(envOverride) {
+  if (envOverride !== undefined) {
+    return envOverride?.VITE_ENABLE_PREVIEW_MODULES === 'true';
+  }
+  const raw =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? import.meta.env.VITE_ENABLE_PREVIEW_MODULES
+      : undefined;
+  return raw === 'true';
+}
+
+export function getVisibleNavigationGroups() {
+  return NAVIGATION_GROUPS;
+}
+
 export function getRouteMeta(pathname) {
+  const cleanPath = String(pathname || '').split(/[?#]/)[0];
   const normalizedPath =
-    pathname.length > 1 && pathname.endsWith('/')
-      ? pathname.slice(0, -1)
-      : pathname;
+    cleanPath.length > 1 && cleanPath.endsWith('/')
+      ? cleanPath.slice(0, -1)
+      : cleanPath;
 
   const matched = ALL_NAV_ITEMS.find((item) => item.path === normalizedPath);
 
   if (matched) {
     return {
       ...matched,
+      isNotFound: false,
+    };
+  }
+
+  const teamsNav = ALL_NAV_ITEMS.find((item) => item.id === 'teams');
+  if (/^\/teams\/[^/]+$/.test(normalizedPath)) {
+    return {
+      ...(teamsNav || {}),
+      id: 'team-detail',
+      path: normalizedPath,
+      title: 'Team Workspace',
+      breadcrumb: 'SmartTask Workspace / Teams / Detail',
+      icon: 'users',
+      badgeText: 'Teams Live',
+      badgeVariant: 'green',
+      availabilityStatus: 'live',
+      isImplemented: true,
+      isNotFound: false,
+    };
+  }
+
+  if (normalizedPath === '/team-invitations/respond') {
+    return {
+      id: 'team-invitation-respond',
+      path: '/team-invitations/respond',
+      title: 'Team Invitation',
+      breadcrumb: 'SmartTask Workspace / Teams / Invitation',
+      icon: 'users',
+      badgeText: 'Invitation Response',
+      badgeVariant: 'blue',
+      availabilityStatus: 'live',
+      isImplemented: true,
       isNotFound: false,
     };
   }
